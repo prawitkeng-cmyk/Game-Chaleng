@@ -1,0 +1,3175 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ซาเล้งซิ่งเก็บขยะ — Saleng Trash Collector</title>
+  <meta name="description" content="เกมอาร์เคด 2D สไตล์ซอยเมืองไทย บังคับรถซาเล้งด้วยเมาส์ เก็บขยะรีไซเคิล หลบอุปสรรค และบีบแตรเทอร์โบดูดขยะ!" />
+  <style>
+    /* =========================================================================
+       1. DESIGN SYSTEM & LAYOUT (สไตล์อาร์เคดซอยเมืองไทย สีสันสดใส อ่านง่าย)
+       ========================================================================= */
+    :root {
+      --bg-outer-grad: radial-gradient(circle at 50% 25%, #2b3d35 0%, #151e1b 75%);
+      --panel-bg: rgba(255, 250, 240, 0.96);
+      --panel-border: #d9a04e;
+      --ink-main: #1f2933;
+      --ink-muted: #52606d;
+      --hud-bg: rgba(23, 31, 29, 0.85);
+      --hud-border: rgba(255, 255, 255, 0.14);
+      --shadow-soft: 0 18px 42px rgba(0, 0, 0, 0.45);
+      --font-ui: 'Prompt', 'Kanit', 'Sarabun', 'Noto Sans Thai', 'Tahoma', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-outer-grad);
+      color: var(--ink-main);
+      font-family: var(--font-ui);
+    }
+
+    /* คอนเทนเนอร์หลักจัดวางเวทีเกมให้อยู่ตรงกลางและรักษาสัดส่วนภาพคมชัดทุกหน้าจอ */
+    .app-shell {
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(0px, 1vmin, 12px);
+      position: relative;
+    }
+
+    /* กรอบเวทีเกมอัตราส่วนแนวตั้ง 540:760 (ขนาดปรับอัตโนมัติใน JS เพื่อไม่ให้ภาพยืด) */
+    .game-stage {
+      position: relative;
+      width: 540px;
+      height: 760px;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--shadow-soft), 0 0 0 3px rgba(255, 234, 189, 0.22);
+      background: #3d434d;
+      touch-action: none;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 560px) {
+      .app-shell {
+        padding: 0;
+      }
+      .game-stage {
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* =========================================================================
+       2. IN-GAME HUD (แถบข้อมูลระหว่างเล่น: คะแนน, สถิติสูงสุด, หัวใจ, สกิล)
+       ========================================================================= */
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.25s ease;
+    }
+
+    .hud-top.hidden {
+      opacity: 0;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hud-group-right {
+      align-items: flex-end;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: #f8fafc;
+      padding: 6px 12px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .score-block {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+
+    .hud-label {
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .hud-value {
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: #fef08a;
+      transition: transform 0.12s ease;
+    }
+
+    .hud-value.bump {
+      transform: scale(1.22);
+      color: #ffffff;
+    }
+
+    .hud-sub-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-mini-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(23, 31, 29, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e2e8f0;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-mini-pill .trophy {
+      color: #fbbf24;
+    }
+
+    .hud-mini-pill.level-badge {
+      background: rgba(22, 163, 74, 0.88);
+      border-color: rgba(187, 247, 208, 0.45);
+      color: #ffffff;
+    }
+
+    .hud-controls-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .hearts-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      padding: 6px 10px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .heart-icon {
+      width: 21px;
+      height: 21px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .heart-icon svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .heart-icon.lost {
+      opacity: 0.25;
+      transform: scale(0.8);
+      filter: grayscale(1);
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: var(--hud-bg);
+      color: #f8fafc;
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.24);
+    }
+
+    .icon-btn:hover {
+      background: rgba(45, 58, 54, 0.95);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.92);
+    }
+
+    /* แถบแสดง Power-up ที่กำลังทำงาน (แม่เหล็ก / น้ำมันเทอร์โบ x2) */
+    .buffs-stack {
+      position: absolute;
+      top: 86px;
+      right: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: flex-end;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .buff-chip {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      min-width: 138px;
+      backdrop-filter: blur(5px);
+    }
+
+    .buff-chip.active {
+      display: flex;
+    }
+
+    .buff-chip.magnet {
+      background: rgba(2, 132, 199, 0.92);
+      border: 1px solid rgba(186, 230, 253, 0.55);
+    }
+
+    .buff-chip.turbo {
+      background: rgba(217, 119, 6, 0.92);
+      border: 1px solid rgba(254, 240, 138, 0.65);
+    }
+
+    .buff-info {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .buff-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .buff-bar-track {
+      width: 100%;
+      height: 4px;
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .buff-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: #ffffff;
+      border-radius: 99px;
+      transition: width 0.06s linear;
+    }
+
+    /* หลอด Cooldown ของสกิลคลิกซ้าย (แตรเทอร์โบ + พุ่งซิ่งดูดขยะ) */
+    .hud-bottom {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(290px, calc(100% - 28px));
+      pointer-events: none;
+      z-index: 10;
+      transition: opacity 0.25s ease;
+    }
+
+    .hud-bottom.hidden {
+      opacity: 0;
+    }
+
+    .skill-box {
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      border-radius: 14px;
+      padding: 7px 11px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32);
+      backdrop-filter: blur(6px);
+      transition: transform 0.1s ease;
+    }
+
+    .skill-box.not-ready {
+      transform: scale(0.96);
+      border-color: rgba(248, 113, 113, 0.65);
+    }
+
+    .skill-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-bottom: 5px;
+    }
+
+    .skill-status {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .skill-status.ready {
+      background: #22c55e;
+      color: #052e16;
+      animation: pulseReady 1.2s ease-in-out infinite;
+    }
+
+    .skill-status.cooling {
+      background: rgba(148, 163, 184, 0.24);
+      color: #cbd5e1;
+    }
+
+    .skill-status.active {
+      background: #facc15;
+      color: #422006;
+    }
+
+    @keyframes pulseReady {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .skill-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .skill-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #22c55e, #84cc16);
+      transition: width 0.05s linear;
+    }
+
+    .skill-fill.cooling {
+      background: linear-gradient(90deg, #38bdf8, #0284c7);
+    }
+
+    .skill-fill.active {
+      background: linear-gradient(90deg, #f59e0b, #fde047);
+    }
+
+    /* =========================================================================
+       3. OVERLAY SCREENS (หน้าเริ่มเกม / พักเกม / จบเกม)
+       ========================================================================= */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      background: rgba(15, 23, 21, 0.62);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 20;
+      opacity: 1;
+      transition: opacity 0.22s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 416px;
+      max-height: calc(100% - 8px);
+      overflow-y: auto;
+      background: var(--panel-bg);
+      border: 3px solid var(--panel-border);
+      border-radius: 20px;
+      padding: 16px 16px 14px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+      text-align: center;
+      color: var(--ink-main);
+    }
+
+    /* ป้ายชื่อสไตล์ป้ายซอยเมืองไทย */
+    .soi-sign-badge {
+      display: inline-block;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 3px 12px;
+      border-radius: 7px;
+      border: 2px solid #ffffff;
+      box-shadow: 0 3px 0 #1e3a8a;
+      margin-bottom: 6px;
+    }
+
+    .game-title {
+      margin: 2px 0 3px;
+      font-size: clamp(24px, 5.2vw, 31px);
+      font-weight: 900;
+      line-height: 1.12;
+      color: #14532d;
+      letter-spacing: -0.01em;
+    }
+
+    .game-subtitle {
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .controls-banner {
+      background: #fef3c7;
+      border: 1.5px solid #f59e0b;
+      border-radius: 12px;
+      padding: 8px 11px;
+      margin-bottom: 10px;
+      text-align: left;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #78350f;
+    }
+
+    .controls-banner div {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+    }
+
+    .controls-banner div + div {
+      margin-top: 4px;
+    }
+
+    .controls-banner strong {
+      color: #451a03;
+    }
+
+    /* ตารางแนะนำไอเทม */
+    .legend-section {
+      text-align: left;
+      margin-bottom: 10px;
+    }
+
+    .legend-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--ink-muted);
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .legend-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 9px;
+      padding: 5px 7px;
+      font-size: 11.5px;
+      line-height: 1.2;
+    }
+
+    .legend-item.hazard {
+      background: #fef2f2;
+      border-color: #fecaca;
+    }
+
+    .legend-item.powerup {
+      background: #f0f9ff;
+      border-color: #bae6fd;
+    }
+
+    .legend-emoji {
+      font-size: 17px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .legend-meta {
+      min-width: 0;
+    }
+
+    .legend-name {
+      font-weight: 700;
+      color: var(--ink-main);
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .legend-pts {
+      font-size: 11px;
+      font-weight: 800;
+      color: #15803d;
+    }
+
+    .legend-item.hazard .legend-pts {
+      color: #dc2626;
+    }
+
+    .legend-item.powerup .legend-pts {
+      color: #0369a1;
+    }
+
+    .best-record-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #ecfdf5;
+      border: 1px solid #86efac;
+      color: #166534;
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    /* ปุ่มหลักสไตล์ Arcade มีมิติการกด */
+    .btn-primary {
+      width: 100%;
+      border: none;
+      border-radius: 13px;
+      padding: 12px 18px;
+      font-family: var(--font-ui);
+      font-size: 17px;
+      font-weight: 800;
+      color: #ffffff;
+      background: linear-gradient(180deg, #22c55e 0%, #16a34a 100%);
+      box-shadow: 0 5px 0 #15803d, 0 10px 20px rgba(22, 163, 74, 0.34);
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.05);
+    }
+
+    .btn-primary:active {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #15803d, 0 4px 10px rgba(22, 163, 74, 0.26);
+    }
+
+    .btn-secondary {
+      width: 100%;
+      margin-top: 8px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 9px 16px;
+      font-family: var(--font-ui);
+      font-size: 14px;
+      font-weight: 700;
+      color: #334155;
+      background: #ffffff;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-secondary:hover {
+      background: #f1f5f9;
+    }
+
+    /* สรุปผลหน้า Game Over */
+    .gameover-score-hero {
+      background: linear-gradient(135deg, #14532d 0%, #166534 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin: 10px 0 12px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .new-record-ribbon {
+      display: inline-block;
+      background: #facc15;
+      color: #422006;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-bottom: 4px;
+    }
+
+    .new-record-ribbon.hidden {
+      display: none;
+    }
+
+    .final-score-num {
+      font-size: 40px;
+      font-weight: 900;
+      line-height: 1.05;
+      color: #fef08a;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rank-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #bbf7d0;
+      margin-top: 3px;
+    }
+
+    .score-sub-meta {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 12px;
+      color: #dcfce7;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .summary-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      margin-bottom: 14px;
+      text-align: left;
+    }
+
+    .summary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 11px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+
+    .summary-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      color: var(--ink-main);
+    }
+
+    .summary-count {
+      font-size: 14px;
+      font-weight: 900;
+      color: #15803d;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ปรับความกระชับอัตโนมัติบนจอมือถือหรือหน้าต่างที่เตี้ย เพื่อให้เห็นปุ่มเริ่มเกมทันทีไม่ต้องเลื่อน */
+    @media (max-width: 560px), (max-height: 700px) {
+      .overlay {
+        padding: 8px;
+      }
+      .modal-card {
+        padding: 11px 12px 10px;
+        border-radius: 16px;
+      }
+      .soi-sign-badge {
+        font-size: 10px;
+        padding: 2px 10px;
+        margin-bottom: 4px;
+      }
+      .game-title {
+        font-size: 22px;
+        margin: 0 0 2px;
+      }
+      .game-subtitle {
+        font-size: 11px;
+        margin-bottom: 6px;
+      }
+      .best-record-strip {
+        font-size: 11px;
+        padding: 2px 10px;
+        margin-bottom: 6px;
+      }
+      .controls-banner {
+        font-size: 11px;
+        line-height: 1.35;
+        padding: 6px 9px;
+        margin-bottom: 6px;
+      }
+      .legend-section {
+        margin-bottom: 6px;
+      }
+      .legend-title {
+        font-size: 10.5px;
+        margin-bottom: 3px;
+      }
+      .legend-grid {
+        gap: 4px;
+      }
+      .legend-item {
+        padding: 4px 6px;
+        font-size: 10.5px;
+        gap: 5px;
+      }
+      .legend-emoji {
+        font-size: 14px;
+      }
+      .legend-pts {
+        font-size: 10px;
+      }
+      .btn-primary {
+        padding: 9px 14px;
+        font-size: 15px;
+        border-radius: 11px;
+        box-shadow: 0 4px 0 #15803d, 0 6px 14px rgba(22, 163, 74, 0.3);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app-shell" id="appShell">
+    <section class="game-stage" id="gameStage" aria-label="พื้นที่เล่นเกมซาเล้งซิ่งเก็บขยะ">
+      <!-- ผืนผ้าใบ HTML5 Canvas สำหรับวาดฉาก รถซาเล้ง และไอเทมทั้งหมด -->
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- =================================================================
+           แถบ HUD ด้านบน (คะแนน, คะแนนสูงสุด, ด่าน, หัวใจ, ปุ่มเสียง/พักเกม)
+           ================================================================= -->
+      <header class="hud-top hidden" id="hudTop">
+        <div class="hud-group">
+          <div class="hud-pill">
+            <div class="score-block">
+              <span class="hud-label">คะแนน (SCORE)</span>
+              <span class="hud-value" id="scoreVal">0</span>
+            </div>
+          </div>
+          <div class="hud-sub-row">
+            <div class="hud-mini-pill" title="คะแนนสูงสุด">
+              <span class="trophy">🏆</span>
+              <span id="highScoreVal">0</span>
+            </div>
+            <div class="hud-mini-pill level-badge" id="levelBadge">ด่าน 1</div>
+          </div>
+        </div>
+
+        <div class="hud-group hud-group-right">
+          <div class="hud-controls-row">
+            <div class="hearts-bar" id="heartsBar" aria-label="พลังชีวิต">
+              <!-- สร้างไอคอนหัวใจ 3 ดวงด้วย SVG -->
+            </div>
+            <button type="button" class="icon-btn" id="soundBtn" title="เปิด/ปิดเสียง" aria-label="เปิดหรือปิดเสียง">🔊</button>
+            <button type="button" class="icon-btn" id="pauseBtn" title="พักเกม (P)" aria-label="พักเกม">⏸</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- แถบแสดงระยะเวลา Power-up ที่กำลังทำงาน -->
+      <div class="buffs-stack" id="buffsStack">
+        <div class="buff-chip magnet" id="magnetBuffChip">
+          <span>🧲</span>
+          <div class="buff-info">
+            <div class="buff-header">
+              <span>แม่เหล็กดูดขยะ</span>
+              <span id="magnetTimeTxt">5.0s</span>
+            </div>
+            <div class="buff-bar-track">
+              <div class="buff-bar-fill" id="magnetBarFill"></div>
+            </div>
+          </div>
+        </div>
+        <div class="buff-chip turbo" id="turboBuffChip">
+          <span>⚡</span>
+          <div class="buff-info">
+            <div class="buff-header">
+              <span>เทอร์โบ x2</span>
+              <span id="turboTimeTxt">7.0s</span>
+            </div>
+            <div class="buff-bar-track">
+              <div class="buff-bar-fill" id="turboBarFill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- แถบ Cooldown ของสกิลคลิกซ้าย (พุ่งซิ่ง + บีบแตรดูดขยะ) -->
+      <div class="hud-bottom hidden" id="hudBottom">
+        <div class="skill-box" id="skillBox">
+          <div class="skill-header">
+            <span>📯 คลิกซ้าย: ซิ่งบีบแตรดูดขยะ</span>
+            <span class="skill-status ready" id="skillStatus">พร้อมใช้!</span>
+          </div>
+          <div class="skill-track">
+            <div class="skill-fill" id="skillFill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =================================================================
+           หน้าจอเริ่มเกม (Start Screen)
+           ================================================================= -->
+      <div class="overlay" id="startOverlay">
+        <div class="modal-card">
+          <div class="soi-sign-badge">ซอยซาเล้งซิ่ง ๙ • ARCADE</div>
+          <h1 class="game-title">ซาเล้งซิ่งเก็บขยะ</h1>
+          <p class="game-subtitle">Saleng Trash Collector — ตะลุยซอยไทย เก็บของเก่าให้ไว!</p>
+
+          <div class="best-record-strip">
+            <span>🏆 คะแนนสูงสุดของคุณ:</span>
+            <strong id="startHighScoreVal">0</strong>
+          </div>
+
+          <div class="controls-banner">
+            <div>
+              <span>🖱️</span>
+              <span><strong>เลื่อนเมาส์ซ้าย-ขวา</strong> (หรือลากนิ้ว) เพื่อบังคับรถซาเล้งอย่างนุ่มนวล</span>
+            </div>
+            <div>
+              <span>📯</span>
+              <span><strong>คลิกเมาส์ซ้าย</strong> (หรือแตะหน้าจอ) เพื่อ <strong>พุ่งเร่งซิ่ง + บีบแตรดูดขยะ</strong> รอบคันในระยะสั้น (มี Cooldown)</span>
+            </div>
+          </div>
+
+          <div class="legend-section">
+            <div class="legend-title">
+              <span>♻️ ขยะรีไซเคิล (เก็บได้คะแนน)</span>
+            </div>
+            <div class="legend-grid">
+              <div class="legend-item">
+                <span class="legend-emoji">🧴</span>
+                <div class="legend-meta">
+                  <span class="legend-name">ขวดพลาสติก</span>
+                  <span class="legend-pts">+10 คะแนน</span>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="legend-emoji">📦</span>
+                <div class="legend-meta">
+                  <span class="legend-name">กล่องกระดาษ</span>
+                  <span class="legend-pts">+15 คะแนน</span>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="legend-emoji">🥫</span>
+                <div class="legend-meta">
+                  <span class="legend-name">กระป๋องอลูมิเนียม</span>
+                  <span class="legend-pts">+20 คะแนน</span>
+                </div>
+              </div>
+              <div class="legend-item">
+                <span class="legend-emoji">📺</span>
+                <div class="legend-meta">
+                  <span class="legend-name">เครื่องใช้ไฟฟ้าเก่า</span>
+                  <span class="legend-pts">+50 คะแนน</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="legend-section">
+            <div class="legend-title">
+              <span>✨ ไอเทมพิเศษ & ⚠️ อุปสรรคควรหลบ</span>
+            </div>
+            <div class="legend-grid">
+              <div class="legend-item powerup">
+                <span class="legend-emoji">🧲</span>
+                <div class="legend-meta">
+                  <span class="legend-name">แม่เหล็กดูดขยะ</span>
+                  <span class="legend-pts">ดูดทุกชิ้น 5 วิ</span>
+                </div>
+              </div>
+              <div class="legend-item powerup">
+                <span class="legend-emoji">🛢️</span>
+                <div class="legend-meta">
+                  <span class="legend-name">น้ำมันเทอร์โบ</span>
+                  <span class="legend-pts">คะแนน x2 ชั่วคราว</span>
+                </div>
+              </div>
+              <div class="legend-item hazard">
+                <span class="legend-emoji">🗑️</span>
+                <div class="legend-meta">
+                  <span class="legend-name">ขยะเปียก / ตะปูแก้ว</span>
+                  <span class="legend-pts">เสีย 1 หัวใจ</span>
+                </div>
+              </div>
+              <div class="legend-item hazard">
+                <span class="legend-emoji">🐕</span>
+                <div class="legend-meta">
+                  <span class="legend-name">หมาซอยวิ่งตัดหน้า</span>
+                  <span class="legend-pts">เสีย 1 หัวใจ</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn-primary" id="startBtn">🛵 เริ่มเก็บขยะ!</button>
+        </div>
+      </div>
+
+      <!-- =================================================================
+           หน้าจอพักเกม (Pause Screen)
+           ================================================================= -->
+      <div class="overlay hidden" id="pauseOverlay">
+        <div class="modal-card" style="max-width: 340px;">
+          <div class="soi-sign-badge">พักรถข้างซอย</div>
+          <h2 class="game-title" style="font-size: 26px;">พักเกมชั่วคราว</h2>
+          <p class="game-subtitle">จอดรถจิบน้ำเย็นแป๊บเดียว แล้วไปเก็บขยะกันต่อ!</p>
+          <button type="button" class="btn-primary" id="resumeBtn">▶ เล่นต่อ</button>
+          <button type="button" class="btn-secondary" id="restartFromPauseBtn">🔄 เริ่มรอบใหม่</button>
+        </div>
+      </div>
+
+      <!-- =================================================================
+           หน้าจอจบเกม (Game Over Screen)
+           ================================================================= -->
+      <div class="overlay hidden" id="gameOverOverlay">
+        <div class="modal-card">
+          <div class="soi-sign-badge" style="background: #dc2626; box-shadow: 0 3px 0 #991b1b;">จบภารกิจเก็บขยะ</div>
+          <h2 class="game-title" style="font-size: 28px; color: #991b1b;">ซาเล้งยางแตกแล้ว!</h2>
+
+          <div class="gameover-score-hero">
+            <div class="new-record-ribbon hidden" id="newRecordRibbon">🏆 ทำลายสถิติใหม่!</div>
+            <div class="final-score-num" id="finalScoreVal">0</div>
+            <div class="rank-title" id="rankTitle">ฉายา: นักเก็บของเก่าฝึกหัด</div>
+            <div class="score-sub-meta">
+              <span>🏆 สูงสุด: <strong id="finalHighScoreVal">0</strong></span>
+              <span>♻️ เก็บรวม: <strong id="finalTotalItems">0</strong> ชิ้น</span>
+            </div>
+          </div>
+
+          <div class="legend-title" style="margin-bottom: 6px;">
+            <span>📊 สรุปจำนวนขยะรีไซเคิลที่เก็บได้</span>
+          </div>
+          <div class="summary-list">
+            <div class="summary-row">
+              <span class="summary-left"><span>🧴</span> ขวดพลาสติก</span>
+              <span class="summary-count" id="sumBottle">0</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-left"><span>📦</span> กล่องกระดาษ</span>
+              <span class="summary-count" id="sumBox">0</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-left"><span>🥫</span> กระป๋องอลูมิเนียม</span>
+              <span class="summary-count" id="sumCan">0</span>
+            </div>
+            <div class="summary-row">
+              <span class="summary-left"><span>📺</span> เครื่องใช้ไฟฟ้า</span>
+              <span class="summary-count" id="sumElectronics">0</span>
+            </div>
+          </div>
+
+          <button type="button" class="btn-primary" id="restartBtn">🛵 เล่นอีกครั้ง</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =======================================================================
+         1. CONFIGURATION & CONSTANTS (ค่าคงที่และสมดุลของเกมทั้งหมด)
+         ======================================================================= */
+      const GAME_W = 540;             // ความกว้างพิกัดตรรกะของผืนผ้าใบ (Logical Width)
+      const GAME_H = 760;             // ความสูงพิกัดตรรกะของผืนผ้าใบ (Logical Height)
+      const SIDEWALK_W = 64;          // ความกว้างฟุตบาทฝั่งซ้าย-ขวา
+      const ROAD_LEFT = SIDEWALK_W;
+      const ROAD_RIGHT = GAME_W - SIDEWALK_W;
+      const ROAD_W = ROAD_RIGHT - ROAD_LEFT;
+
+      const MAX_LIVES = 3;            // หัวใจเริ่มต้น 3 ดวง
+      const SKILL_COOLDOWN = 4.0;     // ระยะเวลา Cooldown ของสกิลคลิกซ้าย (วินาที)
+      const DASH_DURATION = 0.65;     // ระยะเวลาเร่งซิ่ง Dash/Boost (วินาที)
+      const HORN_PULL_RADIUS = 235;   // รัศมีคลื่นเสียงแตรที่ดึงดูดขยะรอบคัน
+      const MAGNET_DURATION = 5.0;    // แม่เหล็กดูดขยะอัตโนมัติ 5 วินาที
+      const TURBO_DURATION = 7.0;     // น้ำมันเครื่องเทอร์โบ คะแนน x2 นาน 7 วินาที
+      const INVULN_DURATION = 1.65;   // ช่วงอมตะชั่วคราวหลังชนอุปสรรค กันเสียเลือดซ้อน
+
+      // คำนิยามไอเทมทุกชนิดในเกม
+      const ITEM_DEFS = {
+        // ขยะรีไซเคิล (ได้คะแนน)
+        bottle: {
+          category: 'trash',
+          label: 'ขวดพลาสติก',
+          points: 10,
+          radius: 21,
+          speedMul: 1.0,
+          weight: 42,
+          color: '#38bdf8'
+        },
+        box: {
+          category: 'trash',
+          label: 'กล่องกระดาษ',
+          points: 15,
+          radius: 23,
+          speedMul: 0.94,
+          weight: 30,
+          color: '#d97706'
+        },
+        can: {
+          category: 'trash',
+          label: 'กระป๋องอลูมิเนียม',
+          points: 20,
+          radius: 20,
+          speedMul: 1.12,
+          weight: 20,
+          color: '#ef4444'
+        },
+        electronics: {
+          category: 'trash',
+          label: 'เครื่องใช้ไฟฟ้าเก่า',
+          points: 50,
+          radius: 25,
+          speedMul: 1.24,
+          weight: 8,
+          color: '#eab308'
+        },
+        // อุปสรรค (ชนแล้วเสีย 1 หัวใจ)
+        wetbag: {
+          category: 'hazard',
+          label: 'ถุงขยะเปียกเหม็นเน่า',
+          radius: 22,
+          speedMul: 1.02,
+          weight: 45,
+          color: '#4d7c0f'
+        },
+        nails: {
+          category: 'hazard',
+          label: 'กองตะปู/เศษแก้ว',
+          radius: 21,
+          speedMul: 1.0,
+          weight: 35,
+          color: '#64748b'
+        },
+        dog: {
+          category: 'hazard',
+          label: 'สุนัขวิ่งตัดหน้า',
+          radius: 22,
+          speedMul: 0.85,
+          weight: 20,
+          color: '#b45309'
+        },
+        // ไอเทมพิเศษ (Power-ups)
+        magnet: {
+          category: 'powerup',
+          label: 'แม่เหล็กดูดขยะ',
+          radius: 23,
+          speedMul: 0.92,
+          weight: 55,
+          color: '#0284c7'
+        },
+        turbo: {
+          category: 'powerup',
+          label: 'น้ำมันเครื่องเทอร์โบ',
+          radius: 23,
+          speedMul: 0.95,
+          weight: 45,
+          color: '#f59e0b'
+        }
+      };
+
+      // ป้ายชื่อซอยไทยแบบแยก 2 บรรทัดให้พอดีกรอบป้ายโดยไม่ตัดคำไทย
+      const SOI_SIGNS = [
+        ['ซอย', 'สุขใจ ๙'],
+        ['ซอย', 'โชคชัย ๔'],
+        ['ซอย', 'ร่วมใจ'],
+        ['ซอย', 'ร่มเย็น'],
+        ['ซอย', 'โชคดี ๘'],
+        ['ซอย', 'สายลม']
+      ];
+
+      /* =======================================================================
+         2. SAFE LOCAL STORAGE (บันทึกคะแนนสูงสุดแบบปลอดภัยแม้เปิดในโหมดส่วนตัว)
+         ======================================================================= */
+      const STORAGE_KEY = 'saleng_trash_collector_highscore_v1';
+      let memoryHighScore = 0;
+
+      function loadHighScore() {
+        try {
+          const saved = parseInt(window.localStorage.getItem(STORAGE_KEY), 10);
+          if (!Number.isNaN(saved) && saved > 0) {
+            memoryHighScore = saved;
+            return saved;
+          }
+        } catch (_) {
+          // กรณีเบราว์เซอร์บล็อก localStorage ให้ใช้ค่าในหน่วยความจำแทน
+        }
+        return memoryHighScore;
+      }
+
+      function saveHighScore(val) {
+        memoryHighScore = Math.max(memoryHighScore, val);
+        try {
+          window.localStorage.setItem(STORAGE_KEY, String(memoryHighScore));
+        } catch (_) {
+          // ข้ามอย่างปลอดภัยหากไม่สามารถเขียนได้
+        }
+      }
+
+      /* =======================================================================
+         3. WEB AUDIO API SOUND ENGINE (ระบบเสียงสังเคราะห์ ไม่ต้องโหลดไฟล์ภายนอก)
+         ======================================================================= */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+        }
+
+        /** เปิดใช้งาน AudioContext เมื่อผู้เล่นมีการคลิกหรือแตะครั้งแรก */
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+
+        /** ตัวช่วยเล่นโน้ตสั้นๆ พร้อมปรับซองเสียง (Envelope) */
+        playTone({ type = 'sine', freqStart = 440, freqEnd = null, duration = 0.14, gain = 0.14, delay = 0, filterFreq = null }) {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const amp = this.ctx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          if (freqEnd !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+          }
+
+          amp.gain.setValueAtTime(0.0001, now);
+          amp.gain.linearRampToValueAtTime(gain, now + 0.012);
+          amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          if (filterFreq) {
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(filterFreq, now);
+            filter.Q.setValueAtTime(2.5, now);
+            osc.connect(filter);
+            filter.connect(amp);
+          } else {
+            osc.connect(amp);
+          }
+
+          amp.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        }
+
+        /** สร้างเสียง Noise สั้นๆ สำหรับเสียงลมเทอร์โบหรือเสียงชน */
+        playNoise(duration = 0.15, gain = 0.12, filterFreq = 900) {
+          if (this.muted) return;
+          this.unlock();
+          if (!this.ctx) return;
+
+          const sampleRate = this.ctx.sampleRate;
+          const length = Math.floor(sampleRate * duration);
+          const buffer = this.ctx.createBuffer(1, length, sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < length; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+
+          const now = this.ctx.currentTime;
+          const src = this.ctx.createBufferSource();
+          src.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(filterFreq, now);
+
+          const amp = this.ctx.createGain();
+          amp.gain.setValueAtTime(gain, now);
+          amp.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          src.connect(filter);
+          filter.connect(amp);
+          amp.connect(this.ctx.destination);
+          src.start(now);
+        }
+
+        /** เสียงเก็บขยะรีไซเคิล (ไล่ระดับเสียงตามคอมโบและความแรร์) */
+        playCollect(points, combo = 1) {
+          const pitchBoost = Math.min(combo * 18, 180);
+          if (points >= 50) {
+            // เสียงพิเศษสำหรับเครื่องใช้ไฟฟ้าเก่า (+50)
+            [587, 740, 880, 1175].forEach((f, idx) => {
+              this.playTone({
+                type: 'triangle',
+                freqStart: f,
+                freqEnd: f * 1.03,
+                duration: 0.13,
+                gain: 0.14,
+                delay: idx * 0.045
+              });
+            });
+          } else {
+            const base = (points >= 20 ? 560 : points >= 15 ? 500 : 450) + pitchBoost;
+            this.playTone({ type: 'triangle', freqStart: base, freqEnd: base * 1.25, duration: 0.09, gain: 0.13 });
+            this.playTone({ type: 'sine', freqStart: base * 1.5, freqEnd: base * 1.65, duration: 0.11, gain: 0.11, delay: 0.045 });
+          }
+        }
+
+        /** เสียงเก็บ Power-up */
+        playPowerup() {
+          const notes = [440, 554, 659, 880];
+          notes.forEach((f, i) => {
+            this.playTone({ type: 'sine', freqStart: f, freqEnd: f * 1.08, duration: 0.16, gain: 0.14, delay: i * 0.055 });
+          });
+        }
+
+        /** เสียงแตรรถซาเล้ง "ปี๊น-ปี๊น!" + ลมพุ่งเทอร์โบ */
+        playHornDash() {
+          [0, 0.15].forEach((delay) => {
+            this.playTone({ type: 'sawtooth', freqStart: 420, freqEnd: 395, duration: 0.11, gain: 0.14, delay, filterFreq: 950 });
+            this.playTone({ type: 'sawtooth', freqStart: 528, freqEnd: 505, duration: 0.11, gain: 0.11, delay, filterFreq: 1150 });
+          });
+          this.playNoise(0.22, 0.09, 650);
+        }
+
+        /** เสียงคลิกเบาๆ เตือนว่าสกิลกำลัง Cooldown */
+        playCooldownTick() {
+          this.playTone({ type: 'sine', freqStart: 220, freqEnd: 165, duration: 0.055, gain: 0.06 });
+        }
+
+        /** เสียงชนอุปสรรค (แยกอารมณ์ตามชนิดอุปสรรค) */
+        playCrash(hazardType) {
+          this.playTone({ type: 'sawtooth', freqStart: 170, freqEnd: 52, duration: 0.28, gain: 0.2 });
+          this.playNoise(0.22, 0.16, hazardType === 'nails' ? 1800 : 480);
+          if (hazardType === 'dog') {
+            this.playTone({ type: 'triangle', freqStart: 520, freqEnd: 280, duration: 0.12, gain: 0.12, delay: 0.04 });
+          }
+        }
+
+        /** เสียงเห่าเตือนสั้นๆ เมื่อหมาซอยกำลังจะวิ่งตัดหน้า */
+        playDogWarn() {
+          this.playTone({ type: 'sawtooth', freqStart: 390, freqEnd: 230, duration: 0.09, gain: 0.08, filterFreq: 750 });
+          this.playTone({ type: 'sawtooth', freqStart: 420, freqEnd: 240, duration: 0.09, gain: 0.07, delay: 0.11, filterFreq: 800 });
+        }
+
+        /** เสียงสตาร์ทเครื่องเริ่มเกม */
+        playStart() {
+          this.playTone({ type: 'sawtooth', freqStart: 95, freqEnd: 220, duration: 0.22, gain: 0.11, filterFreq: 480 });
+          this.playTone({ type: 'triangle', freqStart: 523, freqEnd: 659, duration: 0.12, gain: 0.12, delay: 0.12 });
+          this.playTone({ type: 'triangle', freqStart: 659, freqEnd: 784, duration: 0.16, gain: 0.13, delay: 0.22 });
+        }
+
+        /** เสียงจบเกม Game Over */
+        playGameOver() {
+          const notes = [392, 349, 311, 261];
+          notes.forEach((f, i) => {
+            this.playTone({
+              type: 'sawtooth',
+              freqStart: f,
+              freqEnd: f * 0.92,
+              duration: i === 3 ? 0.42 : 0.18,
+              gain: 0.12,
+              delay: i * 0.16,
+              filterFreq: 700
+            });
+          });
+        }
+      }
+
+      /* =======================================================================
+         4. DOM REFERENCES & HEART SVG GENERATOR
+         ======================================================================= */
+      const appShell = document.getElementById('appShell');
+      const gameStage = document.getElementById('gameStage');
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const ui = {
+        hudTop: document.getElementById('hudTop'),
+        hudBottom: document.getElementById('hudBottom'),
+        skillBox: document.getElementById('skillBox'),
+        scoreVal: document.getElementById('scoreVal'),
+        highScoreVal: document.getElementById('highScoreVal'),
+        levelBadge: document.getElementById('levelBadge'),
+        heartsBar: document.getElementById('heartsBar'),
+        soundBtn: document.getElementById('soundBtn'),
+        pauseBtn: document.getElementById('pauseBtn'),
+        skillStatus: document.getElementById('skillStatus'),
+        skillFill: document.getElementById('skillFill'),
+        magnetBuffChip: document.getElementById('magnetBuffChip'),
+        magnetTimeTxt: document.getElementById('magnetTimeTxt'),
+        magnetBarFill: document.getElementById('magnetBarFill'),
+        turboBuffChip: document.getElementById('turboBuffChip'),
+        turboTimeTxt: document.getElementById('turboTimeTxt'),
+        turboBarFill: document.getElementById('turboBarFill'),
+        startOverlay: document.getElementById('startOverlay'),
+        pauseOverlay: document.getElementById('pauseOverlay'),
+        gameOverOverlay: document.getElementById('gameOverOverlay'),
+        startHighScoreVal: document.getElementById('startHighScoreVal'),
+        startBtn: document.getElementById('startBtn'),
+        resumeBtn: document.getElementById('resumeBtn'),
+        restartFromPauseBtn: document.getElementById('restartFromPauseBtn'),
+        restartBtn: document.getElementById('restartBtn'),
+        newRecordRibbon: document.getElementById('newRecordRibbon'),
+        finalScoreVal: document.getElementById('finalScoreVal'),
+        finalHighScoreVal: document.getElementById('finalHighScoreVal'),
+        finalTotalItems: document.getElementById('finalTotalItems'),
+        rankTitle: document.getElementById('rankTitle'),
+        sumBottle: document.getElementById('sumBottle'),
+        sumBox: document.getElementById('sumBox'),
+        sumCan: document.getElementById('sumCan'),
+        sumElectronics: document.getElementById('sumElectronics')
+      };
+
+      const HEART_SVG = `
+        <svg viewBox="0 0 24 24" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.6">
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5
+                   2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09
+                   C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5
+                   c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+        </svg>
+      `;
+
+      function renderHeartsUI(lives) {
+        ui.heartsBar.innerHTML = '';
+        for (let i = 0; i < MAX_LIVES; i++) {
+          const span = document.createElement('span');
+          span.className = 'heart-icon' + (i >= lives ? ' lost' : '');
+          span.innerHTML = HEART_SVG;
+          ui.heartsBar.appendChild(span);
+        }
+      }
+
+      /* =======================================================================
+         5. UTILITY FUNCTIONS (ฟังก์ชันช่วยคำนวณและวาดรูปทรง)
+         ======================================================================= */
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function randRange(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function pickWeighted(keys) {
+        let total = 0;
+        for (const k of keys) total += ITEM_DEFS[k].weight;
+        let r = Math.random() * total;
+        for (const k of keys) {
+          r -= ITEM_DEFS[k].weight;
+          if (r <= 0) return k;
+        }
+        return keys[0];
+      }
+
+      function drawRoundRect(c, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      /* =======================================================================
+         6. GAME STATE & CORE SYSTEMS (สถานะเกม ฉากถนน ซาเล้ง ไอเทม และเอฟเฟกต์)
+         ======================================================================= */
+      const sound = new SoundEngine();
+
+      const state = {
+        mode: 'START', // 'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER'
+        score: 0,
+        highScore: loadHighScore(),
+        previousHighScore: 0,
+        isNewRecord: false,
+        lives: MAX_LIVES,
+        level: 1,
+        combo: 0,
+        elapsed: 0,
+        roadScroll: 0,
+        baseRoadSpeed: 235,
+        spawnTimer: 0.45,
+        powerupTimer: 6.5,
+        inputGraceTimer: 0,
+        shakeTime: 0,
+        shakeMagnitude: 0,
+        flashRed: 0,
+        stats: {
+          bottle: 0,
+          box: 0,
+          can: 0,
+          electronics: 0
+        }
+      };
+
+      // ข้อมูลรถซาเล้งของผู้เล่น
+      const player = {
+        x: GAME_W / 2,
+        y: GAME_H - 118,
+        baseY: GAME_H - 118,
+        targetX: GAME_W / 2,
+        vx: 0,
+        tilt: 0,
+        width: 82,
+        height: 78,
+        skillCooldown: 0,
+        dashTimer: 0,
+        magnetTimer: 0,
+        turboTimer: 0,
+        invulnTimer: 0,
+        exhaustTimer: 0,
+        basketPile: [] // ชิ้นขยะที่เก็บได้จะมาสะสมให้เห็นจริงในตะกร้าพ่วงข้าง!
+      };
+
+      // รายการวัตถุและเอฟเฟกต์ทั้งหมดในฉาก
+      let entities = [];
+      let particles = [];
+      let floatingTexts = [];
+      let hornWaves = [];
+      let props = [];
+      let roadDetails = [];
+      let speedLines = [];
+
+      /* =======================================================================
+         7. SCENERY INITIALIZATION & RENDERING (ฉากถนนซอยเมืองไทยเลื่อนลงต่อเนื่อง)
+         ======================================================================= */
+      function initScenery() {
+        props = [];
+        roadDetails = [];
+        speedLines = [];
+
+        for (let y = -80; y < GAME_H + 120; y += 115) {
+          props.push(createSideProp('left', y + randRange(-20, 20)));
+          props.push(createSideProp('right', y + randRange(-20, 20)));
+        }
+
+        for (let i = 0; i < 6; i++) {
+          roadDetails.push({
+            x: randRange(ROAD_LEFT + 34, ROAD_RIGHT - 34),
+            y: randRange(0, GAME_H),
+            type: i % 2 === 0 ? 'manhole' : 'patch',
+            w: randRange(24, 44),
+            h: randRange(16, 28)
+          });
+        }
+
+        for (let i = 0; i < 14; i++) {
+          speedLines.push({
+            x: i % 2 === 0 ? randRange(ROAD_LEFT + 8, ROAD_LEFT + 55) : randRange(ROAD_RIGHT - 55, ROAD_RIGHT - 8),
+            y: randRange(0, GAME_H),
+            len: randRange(38, 85),
+            speedMul: randRange(1.6, 2.3)
+          });
+        }
+      }
+
+      function createSideProp(side, y) {
+        const types = ['tree', 'awning', 'pole', 'bougainvillea', 'sign', 'bins'];
+        const type = types[Math.floor(Math.random() * types.length)];
+        const awningPalettes = [
+          ['#dc2626', '#f8fafc'],
+          ['#2563eb', '#f8fafc'],
+          ['#ea580c', '#fef3c7'],
+          ['#16a34a', '#f0fdf4']
+        ];
+        return {
+          side,
+          y,
+          type,
+          palette: awningPalettes[Math.floor(Math.random() * awningPalettes.length)],
+          signLines: SOI_SIGNS[Math.floor(Math.random() * SOI_SIGNS.length)],
+          scale: randRange(0.9, 1.12)
+        };
+      }
+
+      function updateScenery(dt, currentRoadSpeed) {
+        state.roadScroll = (state.roadScroll + currentRoadSpeed * dt) % 10000;
+
+        for (const p of props) {
+          p.y += currentRoadSpeed * dt;
+          if (p.y > GAME_H + 90) {
+            const fresh = createSideProp(p.side, -90 - randRange(0, 40));
+            Object.assign(p, fresh);
+          }
+        }
+
+        for (const d of roadDetails) {
+          d.y += currentRoadSpeed * dt;
+          if (d.y > GAME_H + 50) {
+            d.y = -40 - randRange(0, 80);
+            d.x = randRange(ROAD_LEFT + 34, ROAD_RIGHT - 34);
+          }
+        }
+
+        for (const s of speedLines) {
+          s.y += currentRoadSpeed * s.speedMul * dt;
+          if (s.y > GAME_H + 90) {
+            s.y = -90;
+          }
+        }
+      }
+
+      function drawThaiSoiBackground() {
+        // 1. พื้นฟุตบาทสองข้าง (สีคอนกรีตอุ่นๆ)
+        ctx.fillStyle = '#c9c2b2';
+        ctx.fillRect(0, 0, ROAD_LEFT, GAME_H);
+        ctx.fillRect(ROAD_RIGHT, 0, SIDEWALK_W, GAME_H);
+
+        // เส้นกระเบื้องฟุตบาทเลื่อนตามความเร็ว
+        ctx.strokeStyle = 'rgba(92, 85, 72, 0.25)';
+        ctx.lineWidth = 1;
+        const tileStep = 44;
+        const tileOffset = state.roadScroll % tileStep;
+        for (let y = tileOffset - tileStep; y < GAME_H + tileStep; y += tileStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(ROAD_LEFT, y);
+          ctx.moveTo(ROAD_RIGHT, y);
+          ctx.lineTo(GAME_W, y);
+          ctx.stroke();
+        }
+
+        // 2. พื้นถนนลาดยางซอยเมืองไทย
+        const roadGrad = ctx.createLinearGradient(ROAD_LEFT, 0, ROAD_RIGHT, 0);
+        roadGrad.addColorStop(0, '#363c45');
+        roadGrad.addColorStop(0.12, '#434a54');
+        roadGrad.addColorStop(0.5, '#48505b');
+        roadGrad.addColorStop(0.88, '#434a54');
+        roadGrad.addColorStop(1, '#363c45');
+        ctx.fillStyle = roadGrad;
+        ctx.fillRect(ROAD_LEFT, 0, ROAD_W, GAME_H);
+
+        // รอยล้อจางๆ บนถนนให้ความลึก
+        ctx.fillStyle = 'rgba(20, 24, 30, 0.14)';
+        ctx.fillRect(ROAD_LEFT + 54, 0, 56, GAME_H);
+        ctx.fillRect(ROAD_RIGHT - 110, 0, 56, GAME_H);
+
+        // 3. รายละเอียดบนถนน (ฝาท่อระบายน้ำ & รอยปะยางมะตอย)
+        for (const d of roadDetails) {
+          if (d.type === 'manhole') {
+            ctx.save();
+            ctx.translate(d.x, d.y);
+            ctx.fillStyle = '#2d333b';
+            ctx.beginPath();
+            ctx.arc(0, 0, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#5a6470';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.strokeStyle = '#1f242b';
+            ctx.lineWidth = 1.5;
+            for (let gx = -7; gx <= 7; gx += 4.5) {
+              ctx.beginPath();
+              ctx.moveTo(gx, -8);
+              ctx.lineTo(gx, 8);
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else {
+            ctx.fillStyle = 'rgba(34, 39, 46, 0.35)';
+            drawRoundRect(ctx, d.x - d.w / 2, d.y - d.h / 2, d.w, d.h, 8);
+            ctx.fill();
+          }
+        }
+
+        // 4. เส้นขอบเลนสีขาวและเส้นประกลางถนนสีเหลืองซอยไทย
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.fillRect(ROAD_LEFT + 9, 0, 3, GAME_H);
+        ctx.fillRect(ROAD_RIGHT - 12, 0, 3, GAME_H);
+
+        const dashH = 42;
+        const dashGap = 38;
+        const dashCycle = dashH + dashGap;
+        const dashOffset = state.roadScroll % dashCycle;
+        ctx.fillStyle = '#facc15';
+        for (let y = dashOffset - dashCycle; y < GAME_H + dashCycle; y += dashCycle) {
+          drawRoundRect(ctx, GAME_W / 2 - 4, y, 8, dashH, 3);
+          ctx.fill();
+        }
+
+        // 5. ขอบฟุตบาทขาว-แดง เอกลักษณ์ถนนเมืองไทย (ใช้ดัชนีจำนวนเต็มเพื่อไม่ให้กระพริบ)
+        const curbSeg = 34;
+        const curbCycle = curbSeg * 2;
+        const curbOffset = state.roadScroll % curbCycle;
+        const segCount = Math.ceil(GAME_H / curbSeg) + 3;
+        for (let i = -2; i <= segCount; i++) {
+          const y = curbOffset + i * curbSeg;
+          const isRed = ((i % 2) + 2) % 2 === 0;
+          ctx.fillStyle = isRed ? '#e11d48' : '#f8fafc';
+          ctx.fillRect(ROAD_LEFT - 7, y, 7, curbSeg + 0.6);
+          ctx.fillRect(ROAD_RIGHT, y, 7, curbSeg + 0.6);
+        }
+
+        // เส้นเงาขอบฟุตบาท
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(ROAD_LEFT, 0, 4, GAME_H);
+        ctx.fillRect(ROAD_RIGHT - 4, 0, 4, GAME_H);
+
+        // 6. วาดพร็อพข้างฟุตบาท
+        for (const p of props) {
+          drawSideProp(p);
+        }
+
+        // 7. เส้นความเร็วข้างจอเมื่อกด Dash หรือเปิดเทอร์โบ
+        if (player.dashTimer > 0 || player.turboTimer > 0) {
+          const alpha = player.dashTimer > 0 ? 0.48 : 0.24;
+          ctx.strokeStyle = player.turboTimer > 0
+            ? `rgba(254, 240, 138, ${alpha})`
+            : `rgba(255, 255, 255, ${alpha})`;
+          ctx.lineWidth = player.dashTimer > 0 ? 2.6 : 1.8;
+          ctx.lineCap = 'round';
+          for (const s of speedLines) {
+            ctx.beginPath();
+            ctx.moveTo(s.x, s.y);
+            ctx.lineTo(s.x, s.y + s.len);
+            ctx.stroke();
+          }
+        }
+      }
+
+      function drawSideProp(p) {
+        const isLeft = p.side === 'left';
+        const cx = isLeft ? 28 : GAME_W - 28;
+        ctx.save();
+        ctx.translate(cx, p.y);
+        ctx.scale(p.scale, p.scale);
+
+        if (p.type === 'tree' || p.type === 'bougainvillea') {
+          ctx.fillStyle = 'rgba(0,0,0,0.18)';
+          ctx.beginPath();
+          ctx.arc(3, 5, 21, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#15803d';
+          ctx.beginPath();
+          ctx.arc(0, 0, 20, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#22c55e';
+          ctx.beginPath();
+          ctx.arc(-5, -5, 13, 0, Math.PI * 2);
+          ctx.fill();
+          if (p.type === 'bougainvillea') {
+            ctx.fillStyle = '#ec4899';
+            [[-8, -6], [6, -7], [5, 7], [-6, 8], [0, 1]].forEach(([bx, by]) => {
+              ctx.beginPath();
+              ctx.arc(bx, by, 4.2, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          }
+        } else if (p.type === 'awning') {
+          const w = 44;
+          const h = 60;
+          const x = isLeft ? -26 : -18;
+          ctx.fillStyle = 'rgba(0,0,0,0.18)';
+          drawRoundRect(ctx, x + 3, -h / 2 + 4, w, h, 5);
+          ctx.fill();
+
+          const stripes = 5;
+          const sh = h / stripes;
+          for (let i = 0; i < stripes; i++) {
+            ctx.fillStyle = p.palette[i % 2];
+            ctx.fillRect(x, -h / 2 + i * sh, w, sh + 0.5);
+          }
+          ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x, -h / 2, w, h);
+        } else if (p.type === 'pole') {
+          ctx.fillStyle = '#94a3b8';
+          ctx.fillRect(-5, -5, 10, 10);
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-5, -5, 10, 10);
+          ctx.strokeStyle = '#64748b';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(isLeft ? 22 : -22, 0);
+          ctx.stroke();
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(isLeft ? 23 : -23, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.type === 'sign') {
+          ctx.fillStyle = '#1d4ed8';
+          drawRoundRect(ctx, -24, -13, 48, 26, 4);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 8px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.signLines[0], 0, -4);
+          ctx.fillText(p.signLines[1], 0, 6);
+        } else if (p.type === 'bins') {
+          ctx.fillStyle = '#16a34a';
+          drawRoundRect(ctx, -14, -10, 13, 18, 3);
+          ctx.fill();
+          ctx.fillStyle = '#eab308';
+          drawRoundRect(ctx, 2, -10, 13, 18, 3);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.fillRect(-11, -7, 7, 3);
+          ctx.fillRect(5, -7, 7, 3);
+        }
+
+        ctx.restore();
+      }
+
+      /* =======================================================================
+         8. PLAYER SALENG RENDERING (วาดรถซาเล้งมอเตอร์ไซค์พ่วงข้างพร้อมพี่คนขับ)
+         ======================================================================= */
+      function drawSalengPlayer() {
+        // กระพริบช่วงอมตะหลังชนอุปสรรค
+        if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 0) {
+          return;
+        }
+
+        ctx.save();
+        ctx.translate(player.x, player.y);
+
+        // เอฟเฟกต์สนามแม่เหล็กรอบรถซาเล้งเมื่อเก็บแม่เหล็กได้
+        if (player.magnetTimer > 0) {
+          const pulse = (Math.sin(state.elapsed * 9) + 1) * 0.5;
+          ctx.save();
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.38 + pulse * 0.32})`;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([10, 7]);
+          ctx.rotate(state.elapsed * 2.6);
+          ctx.beginPath();
+          ctx.arc(0, 0, 64 + pulse * 8, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(186, 230, 253, ${0.22 + pulse * 0.2})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, 82 - pulse * 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // เอฟเฟกต์ออร่าสีทองเมื่อเปิดน้ำมันเครื่องเทอร์โบ x2
+        if (player.turboTimer > 0) {
+          const grad = ctx.createRadialGradient(0, 4, 16, 0, 4, 62);
+          grad.addColorStop(0, 'rgba(250, 204, 21, 0.34)');
+          grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 4, 62, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // เอียงรถเล็กน้อยตามทิศทางการเลี้ยวเมาส์
+        ctx.rotate(player.tilt);
+
+        // เปลวไฟท่อไอเสียเมื่อกดซิ่ง Dash หรือ Turbo
+        if (player.dashTimer > 0 || player.turboTimer > 0) {
+          const flameLen = player.dashTimer > 0 ? randRange(24, 38) : randRange(12, 22);
+          ctx.fillStyle = player.dashTimer > 0 ? '#38bdf8' : '#f97316';
+          ctx.beginPath();
+          ctx.moveTo(-22, 34);
+          ctx.lineTo(-14, 34);
+          ctx.lineTo(-18, 34 + flameLen);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.moveTo(-20, 34);
+          ctx.lineTo(-16, 34);
+          ctx.lineTo(-18, 34 + flameLen * 0.62);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // แสงไฟหน้ารถมอเตอร์ไซค์ส่องไปด้านหน้า
+        const headLight = ctx.createLinearGradient(-22, -38, -22, -108);
+        headLight.addColorStop(0, 'rgba(254, 249, 195, 0.42)');
+        headLight.addColorStop(1, 'rgba(254, 249, 195, 0)');
+        ctx.fillStyle = headLight;
+        ctx.beginPath();
+        ctx.moveTo(-30, -36);
+        ctx.lineTo(-14, -36);
+        ctx.lineTo(-4, -106);
+        ctx.lineTo(-40, -106);
+        ctx.closePath();
+        ctx.fill();
+
+        // เงาใต้ตัวรถซาเล้ง
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        drawRoundRect(ctx, -40, -28, 84, 68, 14);
+        ctx.fill();
+
+        // โครงเหล็กเชื่อมระหว่างมอเตอร์ไซค์กับกระบะพ่วงข้าง
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-14, -12);
+        ctx.lineTo(4, -12);
+        ctx.moveTo(-14, 16);
+        ctx.lineTo(4, 16);
+        ctx.stroke();
+
+        // ล้อพ่วงข้างฝั่งขวา
+        ctx.fillStyle = '#1e293b';
+        drawRoundRect(ctx, 36, -6, 9, 26, 4);
+        ctx.fill();
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(39, 1, 3, 12);
+
+        // พื้นตะกร้าเหล็กพ่วงข้าง
+        ctx.fillStyle = '#1e3a8a';
+        drawRoundRect(ctx, 2, -28, 36, 58, 6);
+        ctx.fill();
+        ctx.fillStyle = '#334155';
+        drawRoundRect(ctx, 5, -24, 30, 50, 4);
+        ctx.fill();
+
+        // ลายตะแกรงเหล็กในกระบะพ่วง
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        for (let gx = 11; gx <= 29; gx += 6) {
+          ctx.beginPath();
+          ctx.moveTo(gx, -23);
+          ctx.lineTo(gx, 25);
+          ctx.stroke();
+        }
+        for (let gy = -16; gy <= 20; gy += 8) {
+          ctx.beginPath();
+          ctx.moveTo(6, gy);
+          ctx.lineTo(34, gy);
+          ctx.stroke();
+        }
+
+        // วาดชิ้นขยะรีไซเคิลที่ผู้เล่นเก็บมาได้จริงอยู่ในกระบะพ่วงข้าง
+        player.basketPile.forEach((piece) => {
+          ctx.fillStyle = piece.color;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = 1;
+          drawRoundRect(ctx, 8 + piece.ox, -18 + piece.oy, piece.w, piece.h, 2.5);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        // ขอบเหล็กบนกระบะพ่วง + แถบสะท้อนแสงท้ายพ่วง (แดง-เหลือง)
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = 2.6;
+        drawRoundRect(ctx, 2, -28, 36, 58, 6);
+        ctx.stroke();
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(6, 28, 12, 4);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(18, 28, 16, 4);
+
+        // รถมอเตอร์ไซค์ซาเล้ง (ฝั่งซ้าย)
+        ctx.fillStyle = '#0f172a';
+        drawRoundRect(ctx, -27, -40, 10, 20, 4);
+        ctx.fill();
+        drawRoundRect(ctx, -27, 18, 10, 20, 4);
+        ctx.fill();
+
+        // ท่อไอเสียสีเงิน
+        ctx.fillStyle = '#cbd5e1';
+        drawRoundRect(ctx, -15, 8, 5, 25, 2);
+        ctx.fill();
+
+        // ตัวถังมอเตอร์ไซค์สีแดงสด
+        ctx.fillStyle = '#dc2626';
+        drawRoundRect(ctx, -31, -30, 18, 58, 8);
+        ctx.fill();
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // โคมไฟหน้า
+        ctx.fillStyle = '#fef08a';
+        drawRoundRect(ctx, -27, -33, 10, 6, 3);
+        ctx.fill();
+
+        // แฮนด์มอเตอร์ไซค์
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-38, -21);
+        ctx.lineTo(-6, -21);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-39, -21);
+        ctx.lineTo(-34, -21);
+        ctx.moveTo(-10, -21);
+        ctx.lineTo(-5, -21);
+        ctx.stroke();
+
+        // เบาะนั่ง
+        ctx.fillStyle = '#1f2937';
+        drawRoundRect(ctx, -29, -4, 14, 27, 5);
+        ctx.fill();
+
+        // พี่คนขับซาเล้ง (เสื้อฟ้า + หมวกสานกันแดด)
+        ctx.fillStyle = '#0284c7';
+        drawRoundRect(ctx, -34, -14, 24, 18, 8);
+        ctx.fill();
+        ctx.strokeStyle = '#0c4a6e';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fdba74';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(-31, -10);
+        ctx.lineTo(-34, -20);
+        ctx.moveTo(-13, -10);
+        ctx.lineTo(-10, -20);
+        ctx.stroke();
+
+        ctx.fillStyle = '#f5d08a';
+        ctx.beginPath();
+        ctx.arc(-22, -6, 12.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#a16207';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(-22, -6, 7.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.arc(-22, -6, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        // วงแหวนสีเขียวจางใต้รถเพื่อส่งสัญญาณว่าสกิลคลิกซ้ายพร้อมใช้งานแล้ว
+        if (state.mode === 'PLAYING' && player.skillCooldown <= 0) {
+          const glow = 0.25 + 0.18 * Math.sin(state.elapsed * 6);
+          ctx.save();
+          ctx.strokeStyle = `rgba(74, 222, 128, ${glow})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(player.x, player.y + 42, 34, 8, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      /* =======================================================================
+         9. ITEMS, OBSTACLES & POWER-UPS SPAWNING + VECTOR ART RENDERING
+         ======================================================================= */
+      function getDifficultyParams() {
+        const level = Math.min(12, 1 + Math.floor(state.score / 180));
+        const speedFactor = 1 + Math.min(1.25, (level - 1) * 0.115 + state.score * 0.00018);
+        const spawnInterval = Math.max(0.36, 0.94 - (level - 1) * 0.055);
+        const hazardChance = Math.min(0.40, 0.18 + (level - 1) * 0.022);
+        return { level, speedFactor, spawnInterval, hazardChance };
+      }
+
+      /** ตรวจสอบไม่ให้สุ่มอุปสรรคเรียงติดกันเป็นกำแพงจนหลบไม่ได้ */
+      function findFairHazardX(radius) {
+        const minX = ROAD_LEFT + radius + 16;
+        const maxX = ROAD_RIGHT - radius - 16;
+        const recentHazards = entities.filter((e) => e.category === 'hazard' && e.y < 180);
+
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const candidate = randRange(minX, maxX);
+          const tooClose = recentHazards.some((h) => Math.abs(h.x - candidate) < 95);
+          if (!tooClose) return candidate;
+        }
+        return randRange(minX, maxX);
+      }
+
+      function spawnEntity(forcedCategory = null) {
+        const diff = getDifficultyParams();
+        let type;
+
+        if (forcedCategory === 'powerup') {
+          type = pickWeighted(['magnet', 'turbo']);
+        } else if (Math.random() < diff.hazardChance) {
+          const hazardPool = state.score >= 60 ? ['wetbag', 'nails', 'dog'] : ['wetbag', 'nails'];
+          type = pickWeighted(hazardPool);
+        } else {
+          type = pickWeighted(['bottle', 'box', 'can', 'electronics']);
+        }
+
+        const def = ITEM_DEFS[type];
+        const fallSpeed = state.baseRoadSpeed * def.speedMul * diff.speedFactor * randRange(0.92, 1.1);
+
+        // กรณีพิเศษ: สุนัขซอยวิ่งตัดหน้าจากขอบทาง (แสดงป้ายเตือนก่อนพุ่งออกมา)
+        if (type === 'dog') {
+          const fromLeft = Math.random() < 0.5;
+          const startY = randRange(90, 210);
+          sound.playDogWarn();
+          entities.push({
+            type,
+            category: def.category,
+            x: fromLeft ? ROAD_LEFT - 26 : ROAD_RIGHT + 26,
+            y: startY,
+            vx: (fromLeft ? 1 : -1) * randRange(135, 178) * Math.min(1.45, diff.speedFactor * 0.92),
+            vy: fallSpeed * 0.72,
+            radius: def.radius,
+            points: 0,
+            rot: 0,
+            rotSpeed: 0,
+            warnTimer: 0.58,
+            dogLaunched: false,
+            fromLeft,
+            animPhase: Math.random() * Math.PI * 2,
+            pulledByHorn: false
+          });
+          return;
+        }
+
+        const x = def.category === 'hazard'
+          ? findFairHazardX(def.radius)
+          : randRange(ROAD_LEFT + def.radius + 14, ROAD_RIGHT - def.radius - 14);
+
+        entities.push({
+          type,
+          category: def.category,
+          x,
+          y: -40,
+          vx: 0,
+          vy: fallSpeed,
+          radius: def.radius,
+          points: def.points || 0,
+          rot: randRange(-0.22, 0.22),
+          rotSpeed: def.category === 'trash' ? randRange(-1.4, 1.4) : 0,
+          animPhase: Math.random() * Math.PI * 2,
+          pulledByHorn: false
+        });
+      }
+
+      function drawEntity(e) {
+        // แสดงป้ายเตือน "!" ข้างฟุตบาทก่อนสุนัขวิ่งตัดหน้า
+        if (e.type === 'dog' && e.warnTimer > 0) {
+          const edgeX = e.fromLeft ? ROAD_LEFT + 18 : ROAD_RIGHT - 18;
+          const blink = Math.sin(state.elapsed * 26) > -0.2;
+          if (blink) {
+            ctx.save();
+            ctx.translate(edgeX, e.y);
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.arc(0, 0, 17, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 16px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('!', 0, 1);
+
+            ctx.fillStyle = '#fef08a';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.fillText(e.fromLeft ? '🐕➡' : '⬅🐕', e.fromLeft ? 28 : -28, 0);
+            ctx.restore();
+          }
+          return;
+        }
+
+        ctx.save();
+        ctx.translate(e.x, e.y);
+
+        // วงรัศมีแยกประเภทไอเทมอย่างชัดเจน
+        if (e.category === 'trash') {
+          const haloColor = e.type === 'electronics'
+            ? 'rgba(250, 204, 21, 0.28)'
+            : e.pulledByHorn
+              ? 'rgba(56, 189, 248, 0.34)'
+              : 'rgba(134, 239, 172, 0.18)';
+          ctx.fillStyle = haloColor;
+          ctx.beginPath();
+          ctx.arc(0, 2, e.radius + 5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (e.category === 'powerup') {
+          const pulse = (Math.sin(state.elapsed * 8 + e.animPhase) + 1) * 0.5;
+          ctx.fillStyle = e.type === 'magnet'
+            ? `rgba(56, 189, 248, ${0.24 + pulse * 0.22})`
+            : `rgba(251, 191, 36, ${0.26 + pulse * 0.24})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.radius + 8 + pulse * 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.radius + 3, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (e.category === 'hazard') {
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+          ctx.beginPath();
+          ctx.arc(0, 3, e.radius + 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // เงาตกกระทบพื้นถนน
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+        ctx.beginPath();
+        ctx.ellipse(2, e.radius * 0.65, e.radius * 0.78, e.radius * 0.32, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(e.rot);
+
+        switch (e.type) {
+          case 'bottle':      drawPlasticBottle(); break;
+          case 'box':         drawCardboardBox(); break;
+          case 'can':         drawAluminumCan(); break;
+          case 'electronics': drawOldElectronics(e.animPhase); break;
+          case 'wetbag':      drawWetTrashBag(e.animPhase); break;
+          case 'nails':       drawNailsAndGlass(); break;
+          case 'dog':         drawSoiDog(e); break;
+          case 'magnet':      drawMagnetPowerup(); break;
+          case 'turbo':       drawTurboOilPowerup(); break;
+        }
+
+        ctx.restore();
+      }
+
+      function drawPlasticBottle() {
+        ctx.fillStyle = '#bae6fd';
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 2;
+        drawRoundRect(ctx, -9, -11, 18, 28, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(-5, -17, 10, 7);
+        ctx.strokeRect(-5, -17, 10, 7);
+        ctx.fillStyle = '#0284c7';
+        drawRoundRect(ctx, -6, -21, 12, 5, 2);
+        ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(-8.5, -2, 17, 9);
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        drawRoundRect(ctx, -6, -8, 3, 19, 1.5);
+        ctx.fill();
+      }
+
+      function drawCardboardBox() {
+        ctx.fillStyle = '#d99a54';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        drawRoundRect(ctx, -18, -15, 36, 30, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e8b679';
+        ctx.fillRect(-16, -13, 32, 9);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(-4, -15, 8, 30);
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-18, -4);
+        ctx.lineTo(18, -4);
+        ctx.stroke();
+      }
+
+      function drawAluminumCan() {
+        ctx.fillStyle = '#ef4444';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 2;
+        drawRoundRect(ctx, -11, -15, 22, 30, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-10, -15, 20, 4.5);
+        ctx.fillRect(-10, 11, 20, 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-10, -3, 20, 6);
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.fillRect(-7, -11, 3.5, 22);
+      }
+
+      function drawOldElectronics(phase) {
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-4, -14);
+        ctx.lineTo(-14, -25);
+        ctx.moveTo(4, -14);
+        ctx.lineTo(14, -25);
+        ctx.stroke();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(-14, -25, 2.5, 0, Math.PI * 2);
+        ctx.arc(14, -25, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#92400e';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.4;
+        drawRoundRect(ctx, -20, -14, 40, 30, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#38bdf8';
+        drawRoundRect(ctx, -15, -9, 23, 20, 4);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.beginPath();
+        ctx.moveTo(-13, -7);
+        ctx.lineTo(-5, -7);
+        ctx.lineTo(-13, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(13, -4, 3, 0, Math.PI * 2);
+        ctx.arc(13, 5, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        const glint = 0.65 + 0.35 * Math.sin(state.elapsed * 10 + phase);
+        ctx.fillStyle = `rgba(254, 240, 138, ${glint})`;
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('★50', 0, -24);
+      }
+
+      function drawWetTrashBag(phase) {
+        ctx.fillStyle = 'rgba(132, 204, 22, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(0, 13, 22, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-7, -14);
+        ctx.bezierCurveTo(-20, -6, -22, 16, 0, 16);
+        ctx.bezierCurveTo(22, 16, 20, -6, 7, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(-4, -14);
+        ctx.lineTo(-11, -22);
+        ctx.lineTo(0, -17);
+        ctx.lineTo(10, -22);
+        ctx.lineTo(4, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-6, -15, 12, 3);
+
+        const wave = Math.sin(state.elapsed * 7 + phase) * 3;
+        ctx.strokeStyle = '#a3e635';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        [-8, 0, 8].forEach((sx, idx) => {
+          ctx.beginPath();
+          ctx.moveTo(sx, -18);
+          ctx.quadraticCurveTo(sx + wave * (idx === 1 ? -1 : 1), -25, sx, -31);
+          ctx.stroke();
+        });
+      }
+
+      function drawNailsAndGlass() {
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.75)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const shards = [
+          { pts: [[-15, 6], [-4, -13], [4, 5]], col: '#5eead4' },
+          { pts: [[0, -6], [16, -11], [12, 9]], col: '#99f6e4' },
+          { pts: [[-10, 12], [2, 2], [9, 14]], col: '#2dd4bf' }
+        ];
+        shards.forEach((s) => {
+          ctx.fillStyle = s.col;
+          ctx.strokeStyle = '#0f766e';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(s.pts[0][0], s.pts[0][1]);
+          ctx.lineTo(s.pts[1][0], s.pts[1][1]);
+          ctx.lineTo(s.pts[2][0], s.pts[2][1]);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        [[-13, -7, 8, 9], [11, -10, -8, 10], [-2, -15, 3, 12]].forEach(([x1, y1, x2, y2]) => {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.fillStyle = '#94a3b8';
+          ctx.beginPath();
+          ctx.arc(x1, y1, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      function drawSoiDog(e) {
+        ctx.save();
+        if (!e.fromLeft) ctx.scale(-1, 1);
+
+        const legSwing = Math.sin(state.elapsed * 22 + e.animPhase) * 6;
+
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-10, 6);
+        ctx.lineTo(-14 - legSwing, 17);
+        ctx.moveTo(-4, 6);
+        ctx.lineTo(-2 + legSwing, 17);
+        ctx.moveTo(8, 6);
+        ctx.lineTo(6 - legSwing, 17);
+        ctx.moveTo(13, 6);
+        ctx.lineTo(17 + legSwing, 17);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-16, -2);
+        ctx.quadraticCurveTo(-24, -12 + legSwing * 0.5, -20, -16);
+        ctx.stroke();
+
+        ctx.fillStyle = '#d97706';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 17, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.ellipse(-4, -2, 7, 5, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.moveTo(10, -7);
+        ctx.lineTo(12, 6);
+        ctx.stroke();
+
+        ctx.fillStyle = '#d97706';
+        ctx.beginPath();
+        ctx.arc(16, -6, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.fillStyle = '#92400e';
+        ctx.beginPath();
+        ctx.ellipse(12, -12, 4, 6, -0.35, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(19, -8, 1.8, 0, Math.PI * 2);
+        ctx.arc(24, -5, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawMagnetPowerup() {
+        ctx.lineWidth = 8.5;
+        ctx.lineCap = 'butt';
+        ctx.strokeStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(0, -2, 13, Math.PI, 0, false);
+        ctx.lineTo(13, 12);
+        ctx.moveTo(-13, -2);
+        ctx.lineTo(-13, 12);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(-17.5, 6, 9, 8);
+        ctx.fillRect(8.5, 6, 9, 8);
+
+        ctx.strokeStyle = '#0c4a6e';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-17.5, 6, 9, 8);
+        ctx.strokeRect(8.5, 6, 9, 8);
+      }
+
+      function drawTurboOilPowerup() {
+        ctx.fillStyle = '#f59e0b';
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 2;
+        drawRoundRect(ctx, -14, -12, 28, 28, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#dc2626';
+        drawRoundRect(ctx, 2, -19, 9, 7, 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#b45309';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-12, -8);
+        ctx.lineTo(-17, -4);
+        ctx.lineTo(-17, 7);
+        ctx.lineTo(-12, 9);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fef9c3';
+        drawRoundRect(ctx, -10, -5, 20, 15, 3);
+        ctx.fill();
+        ctx.fillStyle = '#b91c1c';
+        ctx.font = '900 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('x2', 0, 3);
+      }
+
+      /* =======================================================================
+         10. VISUAL EFFECTS (พาร์ติเคิล, คลื่นเสียงแตร, ตัวเลขคะแนนลอย)
+         ======================================================================= */
+      function spawnParticles(x, y, color, count = 12, speed = 150) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const spd = randRange(speed * 0.35, speed);
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * spd,
+            vy: Math.sin(angle) * spd,
+            size: randRange(3, 6.5),
+            color,
+            life: randRange(0.28, 0.56),
+            maxLife: 0.56
+          });
+        }
+      }
+
+      function spawnFloatingText(x, y, text, color = '#fef08a', size = 20) {
+        const clampedX = clamp(x, 76, GAME_W - 76);
+        let adjustedY = y;
+        // ขยับตำแหน่งขึ้นเล็กน้อยหากมีข้อความอื่นเพิ่งเด้งอยู่ใกล้ๆ กัน เพื่อไม่ให้ซ้อนทับ
+        for (let pass = 0; pass < 3; pass++) {
+          const overlaps = floatingTexts.some(
+            (ft) => Math.abs(ft.x - clampedX) < 88 && Math.abs(ft.y - adjustedY) < 26
+          );
+          if (!overlaps) break;
+          adjustedY -= 26;
+        }
+        floatingTexts.push({
+          x: clampedX,
+          y: adjustedY,
+          text,
+          color,
+          size,
+          life: 0.88,
+          maxLife: 0.88
+        });
+      }
+
+      function addScreenShake(magnitude, duration) {
+        state.shakeMagnitude = Math.max(state.shakeMagnitude, magnitude);
+        state.shakeTime = Math.max(state.shakeTime, duration);
+      }
+
+      /* =======================================================================
+         11. SKILL: LEFT-CLICK HORN & TURBO DASH (คลิกซ้ายซิ่งพุ่ง + บีบแตรดูดขยะ)
+         ======================================================================= */
+      function triggerHornDashSkill() {
+        if (state.mode !== 'PLAYING') return;
+        if (state.inputGraceTimer > 0) return;
+
+        // หากสกิลยังอยู่ในช่วง Cooldown ให้แจ้งเตือนเบาๆ ที่หลอดสกิล
+        if (player.skillCooldown > 0) {
+          sound.playCooldownTick();
+          ui.skillBox.classList.add('not-ready');
+          setTimeout(() => ui.skillBox.classList.remove('not-ready'), 140);
+          return;
+        }
+
+        player.skillCooldown = SKILL_COOLDOWN;
+        player.dashTimer = DASH_DURATION;
+
+        sound.playHornDash();
+        addScreenShake(4.5, 0.16);
+
+        hornWaves.push({ x: player.x, y: player.y, radius: 22, maxRadius: HORN_PULL_RADIUS, life: 0.48, maxLife: 0.48 });
+        hornWaves.push({ x: player.x, y: player.y, radius: 6, maxRadius: HORN_PULL_RADIUS * 0.78, life: 0.42, maxLife: 0.42 });
+
+        spawnFloatingText(player.x, player.y - 54, 'ปี๊นๆ! ซิ่งดูดขยะ!', '#fef08a', 17);
+        spawnParticles(player.x - 18, player.y + 38, '#38bdf8', 12, 130);
+
+        // ดึงดูดขยะรีไซเคิลและ Power-up ในรัศมีแตร (ไม่ดูดอุปสรรคเพื่อความยุติธรรม)
+        let pulledCount = 0;
+        for (const e of entities) {
+          if (e.category === 'trash' || e.category === 'powerup') {
+            const dist = Math.hypot(e.x - player.x, e.y - player.y);
+            if (dist <= HORN_PULL_RADIUS) {
+              e.pulledByHorn = true;
+              pulledCount++;
+            }
+          }
+        }
+        if (pulledCount >= 3) {
+          spawnFloatingText(player.x, player.y - 78, `ดูดรวดเดียว ${pulledCount} ชิ้น!`, '#7dd3fc', 15);
+        }
+      }
+
+      /* =======================================================================
+         12. CORE GAME LOOP: UPDATE & COLLISION (อัปเดตฟิสิกส์และการชน)
+         ======================================================================= */
+      function update(dt) {
+        state.elapsed += dt;
+
+        // ฉากหลังมีชีวิตชีวาในหน้าเริ่มเกม
+        if (state.mode === 'START') {
+          updateScenery(dt, 145);
+          const demoX = GAME_W / 2 + Math.sin(state.elapsed * 1.1) * 95;
+          player.vx = (demoX - player.x) / Math.max(dt, 0.016);
+          player.x = demoX;
+          player.y = player.baseY;
+          player.tilt = clamp(player.vx * 0.0005, -0.18, 0.18);
+          return;
+        }
+
+        if (state.mode !== 'PLAYING') {
+          return;
+        }
+
+        if (state.inputGraceTimer > 0) {
+          state.inputGraceTimer = Math.max(0, state.inputGraceTimer - dt);
+        }
+
+        // ปรับระดับความยากอัตโนมัติตามคะแนน
+        const diff = getDifficultyParams();
+        if (diff.level !== state.level) {
+          state.level = diff.level;
+          ui.levelBadge.textContent = `ด่าน ${state.level}`;
+          spawnFloatingText(GAME_W / 2, 180, `🚀 เข้าสู่ด่าน ${state.level}!`, '#86efac', 22);
+        }
+
+        const dashMul = player.dashTimer > 0 ? 1.55 : 1.0;
+        const turboMul = player.turboTimer > 0 ? 1.16 : 1.0;
+        const currentRoadSpeed = state.baseRoadSpeed * diff.speedFactor * dashMul * turboMul;
+        updateScenery(dt, currentRoadSpeed);
+
+        if (player.skillCooldown > 0) player.skillCooldown = Math.max(0, player.skillCooldown - dt);
+        if (player.dashTimer > 0) player.dashTimer = Math.max(0, player.dashTimer - dt);
+        if (player.magnetTimer > 0) player.magnetTimer = Math.max(0, player.magnetTimer - dt);
+        if (player.turboTimer > 0) player.turboTimer = Math.max(0, player.turboTimer - dt);
+        if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+        if (state.shakeTime > 0) state.shakeTime = Math.max(0, state.shakeTime - dt);
+        if (state.flashRed > 0) state.flashRed = Math.max(0, state.flashRed - dt * 2.6);
+
+        // เคลื่อนที่รถซาเล้งตามตำแหน่งแกน X ของเมาส์อย่างนุ่มนวล (Frame-rate Independent)
+        const minPlayerX = ROAD_LEFT + 44;
+        const maxPlayerX = ROAD_RIGHT - 44;
+        const clampedTargetX = clamp(player.targetX, minPlayerX, maxPlayerX);
+
+        const followStiffness = player.dashTimer > 0 ? 22 : 12.5;
+        const prevX = player.x;
+        const lerpAlpha = 1 - Math.exp(-followStiffness * dt);
+        player.x += (clampedTargetX - player.x) * lerpAlpha;
+        player.vx = (player.x - prevX) / Math.max(dt, 0.001);
+        player.tilt = clamp(player.vx * 0.00042, -0.24, 0.24);
+
+        const targetY = player.dashTimer > 0 ? player.baseY - 26 : player.baseY;
+        player.y += (targetY - player.y) * (1 - Math.exp(-10 * dt));
+
+        // ปล่อยควันท่อไอเสีย
+        player.exhaustTimer -= dt;
+        if (player.exhaustTimer <= 0) {
+          player.exhaustTimer = player.dashTimer > 0 ? 0.035 : 0.11;
+          particles.push({
+            x: player.x - 16 + randRange(-2, 2),
+            y: player.y + 36,
+            vx: randRange(-14, 14),
+            vy: randRange(70, 120),
+            size: player.dashTimer > 0 ? randRange(5, 8) : randRange(3.5, 6),
+            color: player.dashTimer > 0 ? 'rgba(186, 230, 253, 0.7)' : 'rgba(226, 232, 240, 0.45)',
+            life: 0.34,
+            maxLife: 0.34
+          });
+        }
+
+        // สุ่มปล่อยขยะ อุปสรรค และ Power-up
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnEntity();
+          state.spawnTimer = diff.spawnInterval * randRange(0.78, 1.2);
+        }
+
+        state.powerupTimer -= dt;
+        if (state.powerupTimer <= 0) {
+          spawnEntity('powerup');
+          state.powerupTimer = randRange(9.5, 14.5);
+        }
+
+        // อัปเดตตำแหน่งวัตถุ แรงดูด และตรวจจับการชน
+        for (let i = entities.length - 1; i >= 0; i--) {
+          const e = entities[i];
+
+          if (e.type === 'dog' && e.warnTimer > 0) {
+            e.warnTimer -= dt;
+            e.y += currentRoadSpeed * 0.12 * dt;
+            if (e.warnTimer <= 0 && !e.dogLaunched) {
+              e.dogLaunched = true;
+              const curbX = e.fromLeft ? ROAD_LEFT + 8 : ROAD_RIGHT - 8;
+              spawnParticles(curbX, e.y, '#fde68a', 7, 90);
+              spawnFloatingText(curbX, e.y - 18, 'โฮ่ง!', '#fef08a', 14);
+            }
+            continue;
+          }
+
+          const magnetized = (player.magnetTimer > 0 && e.category === 'trash') || e.pulledByHorn;
+          if (magnetized) {
+            const dx = player.x + 12 - e.x;
+            const dy = player.y - e.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            const pullSpeed = e.pulledByHorn ? 640 : 500;
+            e.x += (dx / dist) * pullSpeed * dt;
+            e.y += (dy / dist) * pullSpeed * dt;
+          } else {
+            e.x += e.vx * dt;
+            e.y += e.vy * (player.dashTimer > 0 ? 1.25 : 1.0) * dt;
+          }
+
+          e.rot += e.rotSpeed * dt;
+
+          if (e.y > GAME_H + 60 || e.x < -70 || e.x > GAME_W + 70) {
+            entities.splice(i, 1);
+            continue;
+          }
+
+          const hitHalfW = e.category === 'hazard' ? 30 : 45;
+          const hitHalfH = e.category === 'hazard' ? 28 : 42;
+          const dx = Math.abs(e.x - player.x);
+          const dy = Math.abs(e.y - player.y);
+
+          if (dx < hitHalfW + e.radius * 0.72 && dy < hitHalfH + e.radius * 0.72) {
+            handleCollision(e);
+            entities.splice(i, 1);
+          }
+        }
+
+        // อัปเดตเอฟเฟกต์
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        for (let i = hornWaves.length - 1; i >= 0; i--) {
+          const w = hornWaves[i];
+          w.life -= dt;
+          const progress = 1 - w.life / w.maxLife;
+          w.radius = 20 + (w.maxRadius - 20) * progress;
+          w.x = player.x;
+          w.y = player.y;
+          if (w.life <= 0) hornWaves.splice(i, 1);
+        }
+
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y -= 58 * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        syncHUD();
+      }
+
+      function handleCollision(e) {
+        if (e.category === 'trash') {
+          state.combo++;
+          const multiplier = player.turboTimer > 0 ? 2 : 1;
+          const gained = e.points * multiplier;
+          state.score += gained;
+          state.stats[e.type]++;
+
+          if (state.score > state.highScore) {
+            state.highScore = state.score;
+            saveHighScore(state.highScore);
+            if (!state.isNewRecord) {
+              state.isNewRecord = true;
+              if (state.previousHighScore > 0) {
+                spawnFloatingText(GAME_W / 2, 130, '🏆 ทำลายสถิติสูงสุดใหม่!', '#fde047', 20);
+              }
+            }
+          }
+
+          if (player.basketPile.length < 14) {
+            player.basketPile.push({
+              color: ITEM_DEFS[e.type].color,
+              ox: randRange(0, 14),
+              oy: randRange(0, 32),
+              w: randRange(7, 11),
+              h: randRange(6, 10)
+            });
+          }
+
+          sound.playCollect(e.points, state.combo);
+          spawnParticles(e.x, e.y, ITEM_DEFS[e.type].color, e.points >= 50 ? 20 : 10, e.points >= 50 ? 210 : 145);
+
+          const label = multiplier > 1 ? `+${gained} (x2!)` : `+${gained}`;
+          spawnFloatingText(e.x, e.y - 12, label, e.points >= 50 ? '#fde047' : '#bbf7d0', e.points >= 50 ? 24 : 19);
+
+          if (state.combo > 0 && state.combo % 5 === 0) {
+            spawnFloatingText(player.x, player.y - 68, `🔥 คอมโบ ${state.combo} ชิ้นติด!`, '#fb923c', 16);
+          }
+
+          ui.scoreVal.classList.remove('bump');
+          void ui.scoreVal.offsetWidth;
+          ui.scoreVal.classList.add('bump');
+          setTimeout(() => ui.scoreVal.classList.remove('bump'), 130);
+
+        } else if (e.category === 'powerup') {
+          sound.playPowerup();
+          if (e.type === 'magnet') {
+            player.magnetTimer = MAGNET_DURATION;
+            spawnParticles(e.x, e.y, '#38bdf8', 22, 200);
+            spawnFloatingText(e.x, e.y - 14, '🧲 แม่เหล็กดูดขยะ 5 วิ!', '#7dd3fc', 19);
+          } else if (e.type === 'turbo') {
+            player.turboTimer = TURBO_DURATION;
+            spawnParticles(e.x, e.y, '#facc15', 22, 200);
+            spawnFloatingText(e.x, e.y - 14, '⚡ น้ำมันเทอร์โบ คะแนน x2!', '#fde047', 19);
+          }
+
+        } else if (e.category === 'hazard') {
+          if (player.invulnTimer > 0) return;
+
+          state.lives = Math.max(0, state.lives - 1);
+          state.combo = 0;
+          player.invulnTimer = INVULN_DURATION;
+          state.flashRed = 0.72;
+          addScreenShake(10, 0.32);
+
+          sound.playCrash(e.type);
+          renderHeartsUI(state.lives);
+
+          const crashColor = e.type === 'wetbag' ? '#84cc16' : e.type === 'nails' ? '#f87171' : '#f59e0b';
+          spawnParticles(e.x, e.y, crashColor, 20, 220);
+
+          const hurtText = e.type === 'dog'
+            ? 'โฮ่ง! ชนน้องหมา -1 ❤️'
+            : e.type === 'wetbag'
+              ? 'อี๋! ขยะเปียก -1 ❤️'
+              : 'โอ๊ย! เหยียบตะปู -1 ❤️';
+          spawnFloatingText(player.x, player.y - 44, hurtText, '#fca5a5', 18);
+
+          if (state.lives <= 0) {
+            triggerGameOver();
+          }
+        }
+      }
+
+      /* =======================================================================
+         13. RENDER PIPELINE (วาดเฟรมทั้งหมดลงบน HTML5 Canvas)
+         ======================================================================= */
+      function render() {
+        ctx.save();
+
+        if (state.shakeTime > 0) {
+          const sx = (Math.random() - 0.5) * 2 * state.shakeMagnitude;
+          const sy = (Math.random() - 0.5) * 2 * state.shakeMagnitude;
+          ctx.translate(sx, sy);
+        }
+
+        drawThaiSoiBackground();
+
+        // คลื่นเสียงแตรซาเล้ง
+        for (const w of hornWaves) {
+          const alpha = clamp(w.life / w.maxLife, 0, 1);
+          ctx.save();
+          ctx.strokeStyle = `rgba(250, 204, 21, ${alpha * 0.85})`;
+          ctx.lineWidth = 4 * alpha + 1.5;
+          ctx.beginPath();
+          ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = `rgba(56, 189, 248, ${alpha * 0.12})`;
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // ไอเทมและอุปสรรค
+        for (const e of entities) {
+          drawEntity(e);
+        }
+
+        // รถซาเล้งของผู้เล่น
+        drawSalengPlayer();
+
+        // พาร์ติเคิล
+        for (const p of particles) {
+          const alpha = clamp(p.life / p.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (0.4 + alpha * 0.6), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // ข้อความคะแนนลอย
+        for (const ft of floatingTexts) {
+          const alpha = clamp(ft.life / ft.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.font = `900 ${ft.size}px 'Prompt', 'Kanit', sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        }
+
+        // แสงขอบจอสีแดงเมื่อชนอุปสรรค
+        if (state.flashRed > 0) {
+          const edgeGrad = ctx.createRadialGradient(GAME_W / 2, GAME_H / 2, 160, GAME_W / 2, GAME_H / 2, 460);
+          edgeGrad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+          edgeGrad.addColorStop(1, `rgba(220, 38, 38, ${state.flashRed * 0.55})`);
+          ctx.fillStyle = edgeGrad;
+          ctx.fillRect(0, 0, GAME_W, GAME_H);
+        }
+
+        ctx.restore();
+      }
+
+      /* =======================================================================
+         14. HUD SYNC & GAME STATE TRANSITIONS (อัปเดต UI และเปลี่ยนหน้าจอเกม)
+         ======================================================================= */
+      function syncHUD() {
+        ui.scoreVal.textContent = state.score.toLocaleString('th-TH');
+        ui.highScoreVal.textContent = state.highScore.toLocaleString('th-TH');
+
+        if (player.dashTimer > 0) {
+          ui.skillStatus.textContent = 'กำลังซิ่ง!';
+          ui.skillStatus.className = 'skill-status active';
+          ui.skillFill.className = 'skill-fill active';
+          ui.skillFill.style.width = `${(player.dashTimer / DASH_DURATION) * 100}%`;
+        } else if (player.skillCooldown > 0) {
+          const pct = (1 - player.skillCooldown / SKILL_COOLDOWN) * 100;
+          ui.skillStatus.textContent = `${player.skillCooldown.toFixed(1)} วิ`;
+          ui.skillStatus.className = 'skill-status cooling';
+          ui.skillFill.className = 'skill-fill cooling';
+          ui.skillFill.style.width = `${clamp(pct, 0, 100)}%`;
+        } else {
+          ui.skillStatus.textContent = 'พร้อมใช้!';
+          ui.skillStatus.className = 'skill-status ready';
+          ui.skillFill.className = 'skill-fill';
+          ui.skillFill.style.width = '100%';
+        }
+
+        if (player.magnetTimer > 0) {
+          ui.magnetBuffChip.classList.add('active');
+          ui.magnetTimeTxt.textContent = `${player.magnetTimer.toFixed(1)}s`;
+          ui.magnetBarFill.style.width = `${(player.magnetTimer / MAGNET_DURATION) * 100}%`;
+        } else {
+          ui.magnetBuffChip.classList.remove('active');
+        }
+
+        if (player.turboTimer > 0) {
+          ui.turboBuffChip.classList.add('active');
+          ui.turboTimeTxt.textContent = `${player.turboTimer.toFixed(1)}s`;
+          ui.turboBarFill.style.width = `${(player.turboTimer / TURBO_DURATION) * 100}%`;
+        } else {
+          ui.turboBuffChip.classList.remove('active');
+        }
+      }
+
+      function getRankTitle(score) {
+        if (score >= 2500) return '👑 ฉายา: เจ้าพ่อซาเล้งรีไซเคิลแห่งชาติ!';
+        if (score >= 1500) return '⚡ ฉายา: เทพซาเล้งสายฟ้าฟาด';
+        if (score >= 850)  return '🔥 ฉายา: ขาซิ่งขวัญใจแม่ค้าท้ายซอย';
+        if (score >= 400)  return '♻️ ฉายา: มือโปรเก็บของเก่าประจำหมู่บ้าน';
+        if (score >= 150)  return '🛵 ฉายา: ซาเล้งดาวรุ่งพุ่งแรง';
+        return '🌱 ฉายา: มือใหม่หัดซิ่งซาเล้ง';
+      }
+
+      function startNewGame() {
+        sound.unlock();
+        sound.playStart();
+
+        state.mode = 'PLAYING';
+        state.score = 0;
+        state.previousHighScore = state.highScore;
+        state.isNewRecord = false;
+        state.lives = MAX_LIVES;
+        state.level = 1;
+        state.combo = 0;
+        state.spawnTimer = 0.45;
+        state.powerupTimer = 7.0;
+        state.inputGraceTimer = 0.2;
+        state.shakeTime = 0;
+        state.flashRed = 0;
+        state.stats = { bottle: 0, box: 0, can: 0, electronics: 0 };
+
+        player.x = GAME_W / 2;
+        player.targetX = GAME_W / 2;
+        player.y = player.baseY;
+        player.vx = 0;
+        player.tilt = 0;
+        player.skillCooldown = 0;
+        player.dashTimer = 0;
+        player.magnetTimer = 0;
+        player.turboTimer = 0;
+        player.invulnTimer = 0;
+        player.basketPile = [];
+
+        entities = [];
+        particles = [];
+        floatingTexts = [];
+        hornWaves = [];
+
+        ui.levelBadge.textContent = 'ด่าน 1';
+        renderHeartsUI(state.lives);
+        syncHUD();
+
+        ui.startOverlay.classList.add('hidden');
+        ui.pauseOverlay.classList.add('hidden');
+        ui.gameOverOverlay.classList.add('hidden');
+        ui.hudTop.classList.remove('hidden');
+        ui.hudBottom.classList.remove('hidden');
+      }
+
+      function pauseGame() {
+        if (state.mode !== 'PLAYING') return;
+        state.mode = 'PAUSED';
+        ui.pauseOverlay.classList.remove('hidden');
+      }
+
+      function resumeGame() {
+        if (state.mode !== 'PAUSED') return;
+        state.mode = 'PLAYING';
+        state.inputGraceTimer = 0.15;
+        ui.pauseOverlay.classList.add('hidden');
+      }
+
+      function triggerGameOver() {
+        state.mode = 'GAMEOVER';
+        sound.playGameOver();
+
+        const totalCollected =
+          state.stats.bottle +
+          state.stats.box +
+          state.stats.can +
+          state.stats.electronics;
+
+        ui.finalScoreVal.textContent = state.score.toLocaleString('th-TH');
+        ui.finalHighScoreVal.textContent = state.highScore.toLocaleString('th-TH');
+        ui.finalTotalItems.textContent = totalCollected.toLocaleString('th-TH');
+        ui.rankTitle.textContent = getRankTitle(state.score);
+        ui.newRecordRibbon.classList.toggle('hidden', !state.isNewRecord);
+
+        ui.sumBottle.textContent = `${state.stats.bottle} ชิ้น`;
+        ui.sumBox.textContent = `${state.stats.box} ชิ้น`;
+        ui.sumCan.textContent = `${state.stats.can} ชิ้น`;
+        ui.sumElectronics.textContent = `${state.stats.electronics} ชิ้น`;
+
+        ui.hudTop.classList.add('hidden');
+        ui.hudBottom.classList.add('hidden');
+        ui.magnetBuffChip.classList.remove('active');
+        ui.turboBuffChip.classList.remove('active');
+        ui.gameOverOverlay.classList.remove('hidden');
+      }
+
+      /* =======================================================================
+         15. INPUT HANDLING (ควบคุมด้วยเมาส์และหน้าจอสัมผัสอย่างแม่นยำ)
+         ======================================================================= */
+      function updateTargetFromClientX(clientX) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const normalizedX = (clientX - rect.left) / rect.width;
+        player.targetX = normalizedX * GAME_W;
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        if (state.mode === 'PLAYING') {
+          updateTargetFromClientX(e.clientX);
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state.mode !== 'PLAYING') return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        updateTargetFromClientX(e.clientX);
+        triggerHornDashSkill();
+      });
+
+      canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
+          if (state.mode === 'PLAYING') pauseGame();
+          else if (state.mode === 'PAUSED') resumeGame();
+        } else if (e.key === 'Enter' && (state.mode === 'START' || state.mode === 'GAMEOVER')) {
+          startNewGame();
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && state.mode === 'PLAYING') {
+          pauseGame();
+        }
+      });
+
+      ui.startBtn.addEventListener('click', startNewGame);
+      ui.restartBtn.addEventListener('click', startNewGame);
+      ui.restartFromPauseBtn.addEventListener('click', startNewGame);
+      ui.resumeBtn.addEventListener('click', resumeGame);
+      ui.pauseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (state.mode === 'PLAYING') pauseGame();
+        else if (state.mode === 'PAUSED') resumeGame();
+      });
+      ui.soundBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isMuted = sound.toggleMute();
+        ui.soundBtn.textContent = isMuted ? '🔇' : '🔊';
+      });
+
+      /* =======================================================================
+         16. RESPONSIVE STAGE FITTING & HIGH-DPI CANVAS SETUP
+         ======================================================================= */
+      function resizeStageAndCanvas() {
+        const style = getComputedStyle(appShell);
+        const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        const availW = Math.max(240, appShell.clientWidth - padX);
+        const availH = Math.max(320, appShell.clientHeight - padY);
+
+        // คำนวณขนาดเวทีให้ใหญ่ที่สุดเท่าที่หน้าจอรับได้โดยคงสัดส่วน 540:760 เป๊ะ (ไม่ยืดไม่เบี้ยว)
+        const maxStageH = Math.min(availH, 860);
+        const targetAspect = GAME_W / GAME_H;
+        let stageW = maxStageH * targetAspect;
+        let stageH = maxStageH;
+        if (stageW > availW) {
+          stageW = availW;
+          stageH = stageW / targetAspect;
+        }
+
+        gameStage.style.width = `${Math.floor(stageW)}px`;
+        gameStage.style.height = `${Math.floor(stageH)}px`;
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(GAME_W * dpr);
+        canvas.height = Math.round(GAME_H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      window.addEventListener('resize', resizeStageAndCanvas);
+
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        update(dt);
+        render();
+
+        requestAnimationFrame(loop);
+      }
+
+      // เริ่มต้นระบบเกมทั้งหมด
+      ui.startHighScoreVal.textContent = state.highScore.toLocaleString('th-TH');
+      ui.highScoreVal.textContent = state.highScore.toLocaleString('th-TH');
+      renderHeartsUI(MAX_LIVES);
+      initScenery();
+      resizeStageAndCanvas();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
